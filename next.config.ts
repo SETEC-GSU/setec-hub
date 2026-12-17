@@ -12,6 +12,7 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["puppeteer-core", "@sparticuz/chromium"],
 
   outputFileTracingIncludes: {
+    "/api/fields/feedbacks/pdf": arquivosPdf,
     "/api/escolas/relatorios": arquivosPdf,
     "/api/fields/relatorios/gerencial": arquivosPdf,
     "/api/chamados/relatorios/gerencial": arquivosPdf,

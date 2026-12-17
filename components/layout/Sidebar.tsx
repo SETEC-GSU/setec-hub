@@ -159,6 +159,12 @@ export default async function Sidebar() {
           permission: "fields.recomendacoes.view",
         },
         {
+          href: "/fields/feedbacks",
+          label: "Feedbacks Fields",
+          icon: "💬",
+          permission: "fields.feedbacks.view",
+        },
+        {
           href: "/fields/central-relatorios",
           label: "Central de Relatórios",
           icon: "📊",

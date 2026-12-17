@@ -5,9 +5,11 @@ import {
   useEffect,
   useMemo,
   useState,
+  useRef,
   type FormEvent,
   type ReactNode,
 } from "react"
+import ui from "./Editor.module.css"
 import { createClient } from "@/lib/supabase"
 
 type PerfilUsuario = {
@@ -84,6 +86,23 @@ export default function GestaoBaseConhecimentoPage() {
   const [formulario, setFormulario] =
     useState<FormularioTutorial>(FORMULARIO_INICIAL)
 
+  const dialog = useRef<HTMLDialogElement>(null)
+  const gravando = useRef(false)
+  const alterado = useRef(false)
+
+  function abrirEditor() {
+    alterado.current = false
+    dialog.current?.showModal()
+  }
+
+  function fecharEditor() {
+    if (gravando.current) return
+    if (alterado.current && !window.confirm("Descartar as alterações deste tutorial?")) return
+    dialog.current?.close()
+    cancelarEdicao()
+    setMensagem(null)
+  }
+
   const [busca, setBusca] = useState("")
   const [filtroCategoria, setFiltroCategoria] = useState("")
   const [mensagem, setMensagem] = useState<Mensagem>(null)
@@ -91,6 +110,7 @@ export default function GestaoBaseConhecimentoPage() {
   const carregarTutoriais = useCallback(async () => {
     setCarregando(true)
 
+    try {
     const { data, error } = await supabase
       .from("base_conhecimento")
       .select(`
@@ -120,12 +140,16 @@ export default function GestaoBaseConhecimentoPage() {
         tipo: "erro",
         texto: "Não foi possível carregar a base de conhecimento.",
       })
-      setTutoriais([])
+
     } else {
       setTutoriais((data || []) as Tutorial[])
     }
 
-    setCarregando(false)
+    } catch {
+      setMensagem({ tipo: "erro", texto: "Falha ao atualizar a lista de tutoriais. Recarregue a página para conferir." })
+    } finally {
+      setCarregando(false)
+    }
   }, [supabase])
 
   const verificarAcesso = useCallback(async () => {
@@ -172,11 +196,11 @@ export default function GestaoBaseConhecimentoPage() {
   }, [carregarTutoriais, supabase])
 
   useEffect(() => {
-    verificarAcesso()
+    verificarAcesso().catch(() => { setAcessoVerificado(true); setAutorizado(false); setCarregando(false) })
   }, [verificarAcesso])
 
   useEffect(() => {
-    if (!mensagem) return
+    if (!mensagem || mensagem.tipo === "erro") return
 
     const timer = window.setTimeout(() => {
       setMensagem(null)
@@ -236,6 +260,7 @@ export default function GestaoBaseConhecimentoPage() {
     campo: K,
     valor: FormularioTutorial[K]
   ) {
+    alterado.current = true
     setFormulario((atual) => ({
       ...atual,
       [campo]: valor,
@@ -246,7 +271,7 @@ export default function GestaoBaseConhecimentoPage() {
     setEditandoId(null)
     setFormulario(FORMULARIO_INICIAL)
     setMensagem(null)
-    window.scrollTo({ top: 0, behavior: "smooth" })
+    abrirEditor()
   }
 
   function iniciarEdicao(tutorial: Tutorial) {
@@ -261,7 +286,7 @@ export default function GestaoBaseConhecimentoPage() {
       ordem: Number(tutorial.ordem || 0),
     })
     setMensagem(null)
-    window.scrollTo({ top: 0, behavior: "smooth" })
+    abrirEditor()
   }
 
   function cancelarEdicao() {
@@ -272,7 +297,7 @@ export default function GestaoBaseConhecimentoPage() {
   async function salvarTutorial(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
 
-    if (salvando) return
+    if (gravando.current) return
 
     if (!formulario.titulo.trim()) {
       setMensagem({
@@ -282,9 +307,11 @@ export default function GestaoBaseConhecimentoPage() {
       return
     }
 
+    gravando.current = true
     setSalvando(true)
     setMensagem(null)
 
+    try {
     const { error } = await supabase.rpc("admin_salvar_tutorial", {
       p_titulo: formulario.titulo.trim(),
       p_categoria: formulario.categoria,
@@ -304,7 +331,6 @@ export default function GestaoBaseConhecimentoPage() {
           error.message ||
           "Não foi possível salvar o tutorial.",
       })
-      setSalvando(false)
       return
     }
 
@@ -317,8 +343,15 @@ export default function GestaoBaseConhecimentoPage() {
 
     setEditandoId(null)
     setFormulario(FORMULARIO_INICIAL)
+    alterado.current = false
+    dialog.current?.close()
     await carregarTutoriais()
-    setSalvando(false)
+    } catch {
+      setMensagem({ tipo: "erro", texto: "Não foi possível confirmar a gravação. Confira a conexão e a lista antes de tentar novamente." })
+    } finally {
+      gravando.current = false
+      setSalvando(false)
+    }
   }
 
   async function excluirTutorial(tutorial: Tutorial) {
@@ -331,6 +364,7 @@ export default function GestaoBaseConhecimentoPage() {
     setExcluindoId(tutorial.id)
     setMensagem(null)
 
+    try {
     const { data, error } = await supabase.rpc(
       "admin_excluir_tutorial",
       {
@@ -360,7 +394,11 @@ export default function GestaoBaseConhecimentoPage() {
     })
 
     await carregarTutoriais()
-    setExcluindoId(null)
+    } catch {
+      setMensagem({ tipo: "erro", texto: "Não foi possível confirmar a exclusão. Confira a lista antes de tentar novamente." })
+    } finally {
+      setExcluindoId(null)
+    }
   }
 
   if (!acessoVerificado) {
@@ -486,7 +524,7 @@ export default function GestaoBaseConhecimentoPage() {
         />
       </section>
 
-      <div className="grid grid-cols-1 gap-7 xl:grid-cols-[minmax(0,1.3fr)_minmax(380px,0.7fr)]">
+      <div className="min-w-0">
         <section className="order-2 overflow-hidden rounded-[1.75rem] border border-slate-800 bg-[#020617] shadow-xl shadow-slate-950/20 xl:order-1">
           <div className="border-b border-slate-800 p-5 sm:p-6">
             <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
@@ -560,32 +598,21 @@ export default function GestaoBaseConhecimentoPage() {
           )}
         </section>
 
-        <section className="order-1 xl:order-2">
+        <dialog ref={dialog} aria-labelledby="titulo-editor-tutorial" onCancel={(event) => { event.preventDefault(); fecharEditor() }}
+          className={ui.editor}>
           <form
             onSubmit={salvarTutorial}
-            className="overflow-hidden rounded-[1.75rem] border border-slate-800 bg-[#020617] shadow-xl shadow-slate-950/20 xl:sticky xl:top-6"
+            className={ui.form}
           >
-            <div className="border-b border-slate-800 p-5 sm:p-6">
-              <p className="text-[10px] font-black uppercase tracking-[0.22em] text-cyan-400">
-                {editandoId ? "Edição de material" : "Novo material"}
-              </p>
-              <h2 className="mt-1 text-xl font-black text-white">
-                {editandoId
-                  ? "Atualizar tutorial"
-                  : "Cadastrar tutorial"}
-              </h2>
-              <p className="mt-1 text-xs font-medium text-slate-600">
-                O autor será preenchido automaticamente como{" "}
-                <strong className="text-slate-400">
-                  {editandoId
-                    ? tutorialEditando?.autor || "autor original"
-                    : perfil?.nome || "usuário atual"}
-                </strong>
-                .
-              </p>
-            </div>
-
-            <div className="space-y-5 p-5 sm:p-6">
+            <header className={ui.header}>
+              <div className={ui.tags}><span>Base de conhecimento</span><span>{editandoId ? "Edição" : "Cadastro"}</span></div>
+              <h2 id="titulo-editor-tutorial">{editandoId ? "Editar tutorial" : "Novo tutorial"}</h2>
+              <p>{editandoId ? "Editando como" : "Autor do material"}: <strong>{perfil?.nome || perfil?.email || "Usuário atual"}</strong></p>
+              <button type="button" aria-label="Fechar editor" onClick={fecharEditor} disabled={salvando}>×</button>
+            </header>
+            <div className={ui.scroll} role="region" aria-label="Campos do tutorial" tabIndex={0}>
+            <fieldset disabled={salvando} className={ui.body}>
+              <section className={ui.card}><h3>Identificação</h3>
               <Campo label="Título" obrigatorio>
                 <input
                   value={formulario.titulo}
@@ -598,7 +625,7 @@ export default function GestaoBaseConhecimentoPage() {
                 />
               </Campo>
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className={ui.pair}>
                 <Campo label="Categoria" obrigatorio>
                   <select
                     value={formulario.categoria}
@@ -646,6 +673,8 @@ export default function GestaoBaseConhecimentoPage() {
                 />
               </Campo>
 
+              </section>
+              <section className={ui.card}><h3>Conteúdo do tutorial</h3>
               <Campo label="Descrição">
                 <textarea
                   value={formulario.descricao}
@@ -658,6 +687,8 @@ export default function GestaoBaseConhecimentoPage() {
                 />
               </Campo>
 
+              </section>
+              <section className={ui.links}><h3>Materiais vinculados</h3>
               <Campo label="Link do arquivo">
                 <input
                   type="url"
@@ -704,11 +735,10 @@ export default function GestaoBaseConhecimentoPage() {
                 </div>
               )}
 
+              </section>
               {editandoId && tutorialEditando && (
-                <div className="rounded-2xl border border-slate-800 bg-slate-950/60 p-4">
-                  <p className="text-[9px] font-black uppercase tracking-[0.18em] text-slate-600">
-                    Rastreabilidade
-                  </p>
+                <details className={ui.history}>
+                  <summary>Autoria e histórico de alterações</summary>
                   <div className="mt-3 grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
                     <Rastro
                       label="Criado por"
@@ -735,21 +765,20 @@ export default function GestaoBaseConhecimentoPage() {
                       )}
                     />
                   </div>
-                </div>
+                </details>
               )}
+            </fieldset>
             </div>
-
-            <div className="flex flex-col gap-3 border-t border-slate-800 p-5 sm:flex-row sm:p-6">
-              {editandoId && (
+            {mensagem?.tipo === "erro" && <p role="alert" className="px-4 py-2 text-sm text-red-300">{mensagem.texto}</p>}
+            <div className={ui.footer}>
                 <button
                   type="button"
-                  onClick={cancelarEdicao}
+                  onClick={fecharEditor}
                   disabled={salvando}
                   className="inline-flex h-12 items-center justify-center rounded-xl border border-slate-700 bg-slate-900 px-5 text-xs font-black uppercase tracking-widest text-slate-300 transition hover:bg-slate-800 disabled:opacity-50"
                 >
                   Cancelar
                 </button>
-              )}
 
               <button
                 type="submit"
@@ -770,7 +799,7 @@ export default function GestaoBaseConhecimentoPage() {
               </button>
             </div>
           </form>
-        </section>
+        </dialog>
       </div>
     </div>
   )

@@ -14,6 +14,7 @@ export type Permission =
   | "calendar.view"
   | "fields.view"
   | "fields.recomendacoes.view"
+  | "fields.feedbacks.view"
   | "escolas.manage"
   | "dashboard.escolar"
   | "agenda.field"
@@ -81,6 +82,7 @@ const PERMISSOES_ANALISTA: Permission[] = [
 
 export const rolePermissions: Record<Role, Permission[]> = {
   admin: [
+    "fields.feedbacks.view",
     "assistente.view",
     "inventario.field.view",
     "inventario.field.manage",
@@ -189,6 +191,7 @@ export const rolePermissions: Record<Role, Permission[]> = {
     "fields.central.view",
   ],
   seintec: [
+    "fields.feedbacks.view",
     "assistente.view",
     "inventario.field.view",
     "dashboard.view",

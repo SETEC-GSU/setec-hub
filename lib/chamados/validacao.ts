@@ -13,7 +13,8 @@ export function validarPedido(p: PedidoChamado) {
   const novaVersao = p.versaoFormulario === 3;
   const descricaoNecessaria = novaVersao ? descricaoObrigatoria(s.id, 3) : !p.compacto || descricaoObrigatoria(s.id);
   const descricao = novaVersao ? limparObservacoes(p.descricao, s.id, p.origem).conteudo : p.descricao.trim();
-  if ((descricaoNecessaria && descricao.length < 15) || p.descricao.length > 30000) return "Descreva o que precisa ser feito, com pelo menos 15 caracteres. Responda após os dois-pontos ou escreva com suas palavras.";
+  if (descricaoNecessaria && !descricao.trim()) return "Descreva o que você precisa.";
+  if (p.descricao.length > 30000) return "A descrição ultrapassou 30.000 caracteres.";
   if (!novaVersao && descricaoSoModelo(p.servicoId, p.descricao, p.origem)) return "Preencha os tópicos do roteiro na descrição; o modelo ainda está sem respostas.";
   if (!p.respostas || typeof p.respostas !== "object" || Array.isArray(p.respostas)) return "As informações da solicitação são inválidas.";
   if (Object.keys(p.respostas).some(k => !s.campos.some(c => c.id === k))) return "Há informações de outro assunto. Selecione novamente a solicitação.";
@@ -25,7 +26,7 @@ export function validarPedido(p: PedidoChamado) {
     if (campo.tipo === "select" && !campo.opcoes?.includes(valor)) return `Selecione uma opção válida em “${campo.label}”.`;
     if (campo.tipo === "number" && (!/^\d+$/.test(valor) || Number(valor) < 1 || Number(valor) > 10000)) return `Informe uma quantidade inteira entre 1 e 10.000 em “${campo.label}”.`;
     if (campo.tipo === "date" && (!/^\d{4}-\d{2}-\d{2}$/.test(valor) || !Number.isFinite(Date.parse(valor)) || new Date(valor + "T12:00:00Z").toISOString().slice(0, 10) !== valor)) return `Informe uma data válida em “${campo.label}”.`;
-    if (!campo.tipo || ["text", "textarea"].includes(campo.tipo)) if (valor.trim().length < 3) return `Detalhe “${campo.label}” com pelo menos 3 caracteres.`;
+    if (!campo.tipo || ["text", "textarea"].includes(campo.tipo)) if (!(s.id === "outra" && campo.id === "motivo_outros") && valor.trim().length < 3) return `Detalhe “${campo.label}” com pelo menos 3 caracteres.`;
   }
   return null;
 }
@@ -35,7 +36,7 @@ export function dadosDoPedido(p: PedidoChamado, s: ServicoChamado) {
     p = { ...p, descricao: limparObservacoes(p.descricao, s.id, p.origem).texto };
   }
   const respostas = Object.fromEntries(s.campos.filter(c => p.respostas[c.id]?.trim()).map(c => [c.id, p.respostas[c.id].trim()]));
-  const complemento = s.campos.filter(c => respostas[c.id]).map(c => `${c.label}: ${respostas[c.id]}`).join("\n");
+  const complemento = s.campos.filter(c => respostas[c.id] && !(s.id === "outra" && c.id === "motivo_outros" && respostas[c.id] === p.descricao.trim())).map(c => `${c.label}: ${respostas[c.id]}`).join("\n");
   return { descricao: [p.descricao.trim() || s.label, p.ambiente.trim() && `Local / ambiente: ${p.ambiente.trim()}`, complemento && `Informações da solicitação:\n${complemento}`].filter(Boolean).join("\n\n"),
     dados: { versao: 1, servico_id: s.id, respostas, ambiente: p.ambiente.trim() } };
 }

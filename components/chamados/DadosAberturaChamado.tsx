@@ -42,10 +42,10 @@ export function IdentificacaoSolicitante({
       </div>
       {aberto && <div id={`${id}-campos`} className="mt-4 grid min-w-0 gap-4 md:grid-cols-2">
         <label className="block min-w-0 text-sm font-semibold text-slate-300">Nome do solicitante <span className="text-cyan-300">*</span>
-          <input aria-label="Nome do solicitante" autoComplete="name" required maxLength={120} value={nome} onChange={event => alterarNome(event.target.value)} placeholder="Nome completo" className={`mt-2 ${inputClass}`}/>
+          <input data-pedido="nome" aria-label="Nome do solicitante" autoComplete="name" required maxLength={120} value={nome} onChange={event => alterarNome(event.target.value)} placeholder="Nome completo" className={`mt-2 ${inputClass}`}/>
         </label>
         <label className="block min-w-0 text-sm font-semibold text-slate-300">{unidadeLabel} <span className="text-cyan-300">*</span>
-          <input aria-label={unidadeLabel} autoComplete="off" required maxLength={160} value={unidade} onChange={event => alterarUnidade(event.target.value)} placeholder={origem === "ure" ? "Ex.: SETEC, SEAFIN, Gabinete…" : "Nome da unidade escolar"} className={`mt-2 ${inputClass}`}/>
+          <input data-pedido="unidade" aria-label={unidadeLabel} autoComplete="off" required maxLength={160} value={unidade} onChange={event => alterarUnidade(event.target.value)} placeholder={origem === "ure" ? "Ex.: SETEC, SEAFIN, Gabinete…" : "Nome da unidade escolar"} className={`mt-2 ${inputClass}`}/>
         </label>
       </div>}
       {(!completo || alterado || !perfil.disponivel) && <p className="mt-2 text-xs leading-relaxed text-slate-400">{!completo ? "Complete os dados do solicitante para continuar." : "Ajuste válido apenas para este chamado."}</p>}
@@ -76,7 +76,7 @@ export function TituloSugerido({ titulo, sugestao, alterar }: {
       </div>
       {aberto && <div id={id} className="mt-3">
         <label className="text-sm font-semibold text-slate-300">Título personalizado
-          <input aria-label="Título do chamado" className={`mt-2 ${inputClass}`} value={titulo} onChange={event => alterar(event.target.value)} maxLength={120} minLength={4} required />
+          <input data-pedido="titulo" aria-label="Título do chamado" className={`mt-2 ${inputClass}`} value={titulo} onChange={event => alterar(event.target.value)} maxLength={120} minLength={4} required />
         </label>
         {sugestao && titulo !== sugestao && <button type="button" onClick={() => alterar(sugestao)} className="mt-2 min-h-11 text-sm font-semibold text-blue-300 underline underline-offset-4">Usar título sugerido</button>}
       </div>}

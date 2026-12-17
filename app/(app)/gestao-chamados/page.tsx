@@ -235,9 +235,9 @@ function getInitials(name?: string | null) {
 function gerarResumoChamado(chamado: ChamadoRow) {
   const partes = [
     classificacaoChamado(chamado).categoria,
-    classificacaoChamado(chamado).assunto,
+    normalizarTexto(classificacaoChamado(chamado).assunto) !== normalizarTexto(chamado.titulo) && classificacaoChamado(chamado).assunto,
     chamado.equipamento,
-    chamado.tipo,
+    normalizarTexto(chamado.tipo) !== normalizarTexto(chamado.origem) && chamado.tipo,
   ].filter(Boolean)
 
   return partes.join(" • ") || "Sem detalhamento complementar"
@@ -1159,12 +1159,12 @@ function ChamadoCard({
         <div className="min-w-0 xl:border-l xl:border-slate-800 xl:pl-5">
           <a
             href={`/gestao-chamados/${chamado.id}`}
-            className="line-clamp-1 text-lg font-black text-white transition-all hover:text-cyan-300"
+            className="break-words text-lg font-black text-white transition-all hover:text-cyan-300"
           >
             {textoSeguro(chamado.titulo, "Chamado sem título")}
           </a>
 
-          <p className="mt-2 line-clamp-2 text-sm font-medium leading-relaxed text-slate-400">
+          <p className="mt-2 line-clamp-2 break-words text-sm font-medium leading-relaxed text-slate-400">
             {textoSeguro(chamado.descricao, "Sem descrição informada.")}
           </p>
 

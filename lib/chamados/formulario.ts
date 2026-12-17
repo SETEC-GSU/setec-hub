@@ -14,22 +14,10 @@ export function descricaoObrigatoria(servicoId: string, versao = 2) {
   return !detalhesSuficientes.has(servicoId)
 }
 
-// A versão 3 pergunta o problema uma única vez. Modelo, ambiente e outros
-// detalhes de triagem continuam disponíveis, mas não impedem abrir o chamado.
-// As versões anteriores mantêm suas regras e os IDs de serviço continuam estáveis.
-const camposComplementares: Record<string, readonly string[]> = {
-  "equipamento.falha": ["equipamento", "local"],
-  "impressao.falha": ["equipamento", "local"],
-  "conta.computador": ["equipamento"],
-  "internet.indisponivel": ["local"], "internet.instavel": ["local"], "internet.wifi": ["local"],
-  "infra.ponto.falha": ["local"], "infra.telefone": ["linha", "local"],
-  "equipamento.bateria": ["equipamento"], "equipamento.carrinho": ["local"],
-  "digital.site": ["data"], "field.visita": ["data"],
-  "outra": ["assunto", "motivo_outros"],
-}
+// O catálogo define os campos obrigatórios para a tela e para a action.
 export function servicoFormulario(servico: ServicoChamado, origem: OrigemChamado): ServicoChamado {
   return { ...servico, campos: servico.campos.map(campo => {
-    const c = { ...campo, opcional: campo.opcional || camposComplementares[servico.id]?.includes(campo.id) || false }
+    const c = { ...campo, opcional: campo.opcional ?? false }
     if (campo.id === "local") c.label = origem === "escola" ? "Local na escola" : "Local do atendimento"
     if (campo.id === "equipamento") { c.label = "Equipamento ou modelo"; c.dica = c.opcional ? "Informe somente se souber. Patrimônio e número de série são complementares." : "Informe o tipo de equipamento. Modelo, patrimônio e número de série são complementares." }
     if (servico.id === "evento.teams" && campo.id === "horario") c.label = "Horário da reunião"
@@ -39,6 +27,15 @@ export function servicoFormulario(servico: ServicoChamado, origem: OrigemChamado
     if (servico.id === "conta.rede" && campo.id === "recurso") { c.label = "Pasta ou recurso e motivo do acesso"; c.tipo = "textarea" }
     if (servico.id === "sistema.erro" && campo.id === "operacao") { c.label = "Qual erro ou dificuldade aparece?"; c.tipo = "textarea" }
     if (["sintoma", "situacao", "conteudo"].includes(campo.id)) c.tipo = "textarea"
+    if (servico.id === "outra" && c.id === "assunto") {
+      c.label = "Assunto"
+      c.dica = "Ex.: Configurar o leitor de código de barras"
+    }
+    if (servico.id === "outra" && c.id === "motivo_outros") {
+      c.label = "O que você precisa que a equipe faça?"
+      c.tipo = "textarea"
+      c.dica = "Explique o que falta e onde precisa de atendimento."
+    }
     return c
   }) }
 }

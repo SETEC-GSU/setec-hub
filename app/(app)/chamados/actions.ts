@@ -41,6 +41,14 @@ export async function createChamado(formData: FormData) {
     }).select("id,codigo,titulo").single()
     if (error) {
       console.error("[Chamados/criar]", error.code, error.message)
+      if (error.code === "P0001" && error.message.startsWith("Preencha:")) {
+        const normalizar = (v: string) => v.trim().replace(/[.?!]+$/, "").toLowerCase()
+        const rotulo = normalizar(error.message.slice("Preencha:".length))
+        const campo = servico.campos.find(c => normalizar(c.label) === rotulo)
+        return { ok: false as const, erro: campo
+          ? "Confira o campo obrigatório: " + campo.label
+          : "O cadastro exige uma informação diferente da exibida. Atualize a página após copiar seu texto e confira a solicitação selecionada." }
+      }
       return { ok: false as const, erro: ["42703", "PGRST204"].includes(error.code) ? "Aplique primeiro a atualização SQL 006 do catálogo de chamados." : "Não foi possível registrar o chamado. Confira a conexão e as permissões; seus dados foram mantidos." }
     }
     if (!data?.id) return { ok: false as const, erro: "Não foi possível confirmar o protocolo. Confira Meus Chamados antes de reenviar." }

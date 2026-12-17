@@ -12,7 +12,8 @@ import {
 import Link from "next/link"
 import { useParams } from "next/navigation"
 import { createClient } from "@/lib/supabase"
-import { classificacaoChamado } from "@/lib/chamados/catalogo"
+import { servicoFormulario } from "@/lib/chamados/formulario"
+import { classificacaoChamado, encontrarServico, origemCatalogo } from "@/lib/chamados/catalogo"
 import ClassificacaoChamado from "@/components/chamados/ClassificacaoChamado"
 
 type Feedback = {
@@ -201,6 +202,45 @@ function isStatusEncerrado(status: unknown) {
 function getErrorMessage(error: unknown) {
   if (error instanceof Error) return error.message
   return "Não foi possível concluir a operação."
+}
+
+function RespostasPedido({ dados, texto, origem }: {
+  dados: unknown; texto: string | null; origem?: "escola" | "ure"
+}) {
+  const registro = (v: unknown): Record<string, unknown> =>
+    v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : {}
+  const info = registro(dados)
+  const valores = registro(info.respostas)
+  const original = encontrarServico(info.servico_id)
+  const campos = original && origem ? servicoFormulario(original, origem).campos : original?.campos ?? []
+  const respostas = campos.flatMap(c => {
+    const valor = valores[c.id]
+    return typeof valor === "string" && valor.trim() ? [{ ...c, valor: valor.trim() }] : []
+  })
+  let relato = texto?.trim() || ""
+  // Só removemos um bloco gerado se pudermos reconstruí-lo integralmente.
+  const bloco = respostas.filter(c => !(original?.id === "outra" && c.id === "motivo_outros" &&
+    relato.startsWith(c.valor + "\n\nInformações da solicitação:")))
+    .map(c => c.label + ": " + c.valor).join("\n")
+  const sufixo = "\n\nInformações da solicitação:\n" + bloco
+  if (bloco && relato.endsWith(sufixo)) relato = relato.slice(0, -sufixo.length)
+  if (respostas.length && relato === original?.label) relato = ""
+  const itens = respostas.filter(c => !(c.id === "motivo_outros" && c.valor === relato))
+  return <section className="mt-5 min-w-0 space-y-4 rounded-2xl border border-slate-800 bg-slate-950/70 p-4 sm:p-5">
+    {itens.length > 0 && <>
+      <h3 className="text-base font-bold text-sky-200">Dados informados na abertura</h3>
+      <dl className="grid min-w-0 gap-3 sm:grid-cols-2">
+        {itens.map(c => <div key={c.id} className={`min-w-0 rounded-xl border border-slate-800 bg-slate-900/80 p-3 ${c.tipo === "textarea" || c.valor.length > 60 ? "sm:col-span-2" : ""}`}>
+          <dt className="text-sm font-medium text-slate-400">{c.label}</dt>
+          <dd className="mt-1 whitespace-pre-wrap text-base leading-relaxed text-white [overflow-wrap:anywhere]">{c.tipo === "date" && /^\d{4}-\d{2}-\d{2}$/.test(c.valor) ? c.valor.split("-").reverse().join("/") : c.valor}</dd>
+        </div>)}
+      </dl>
+    </>}
+    {(relato || !itens.length) && <div>
+      <h3 className="text-sm font-bold text-slate-300">Relato do solicitante</h3>
+      <p className="mt-2 whitespace-pre-wrap text-base leading-relaxed text-slate-100 [overflow-wrap:anywhere]">{relato || "Sem descrição registrada."}</p>
+    </div>}
+  </section>
 }
 
 export default function GestaoChamadoDetalhePage() {
@@ -560,7 +600,7 @@ export default function GestaoChamadoDetalhePage() {
 
       <section
         className={`grid grid-cols-1 gap-5 ${
-          anexos.length > 0 ? "xl:grid-cols-[1fr_420px]" : ""
+          anexos.length > 0 ? "xl:grid-cols-[minmax(0,1fr)_minmax(0,340px)]" : ""
         }`}
       >
         <Panel>
@@ -589,10 +629,10 @@ export default function GestaoChamadoDetalhePage() {
               value={chamado.solicitante_nome ?? chamado.nome ?? "-"}
             />
 
-            <InfoBox label="Unidade / Escola" value={chamado.escola || "URE (Sede)"} />
+            <InfoBox label="Escola ou setor" value={chamado.escola || chamado.setor || (origemCatalogo(chamado) === "ure" ? "URE (Sede)" : "Não informado")} />
 
             <InfoBox label="Categoria" value={classificacaoChamado(chamado).categoria} />
-            <InfoBox label="Assunto" value={classificacaoChamado(chamado).assunto} />
+            <InfoBox label="Serviço" value={classificacaoChamado(chamado).assunto} />
 
             <InfoBox
               label="Prioridade"
@@ -607,15 +647,7 @@ export default function GestaoChamadoDetalhePage() {
 
           <ClassificacaoChamado chamado={chamado} role={userRole} aoSalvar={carregar} />
 
-          <div className="mt-5 rounded-2xl border border-slate-800 bg-slate-950/70 p-5">
-            <p className="mb-3 text-[10px] font-black uppercase tracking-[0.2em] text-slate-500">
-              Relato da ocorrência
-            </p>
-
-            <p className="whitespace-pre-wrap break-words text-sm font-medium leading-relaxed text-slate-300">
-              {chamado.descricao || "Sem descrição registrada."}
-            </p>
-          </div>
+          <RespostasPedido dados={chamado.dados_solicitacao} texto={chamado.descricao} origem={origemCatalogo(chamado)} />
 
           {(chamado.status === "resolvido" || ["encerrado", "fechado"].includes(chamado.status)) &&
             chamado.retorno_devolutivo && (
@@ -641,7 +673,7 @@ export default function GestaoChamadoDetalhePage() {
                 Evidências
               </p>
               <h2 className="mt-2 text-xl font-black text-white">
-                Anexos do chamado
+                Anexos do chamado ({anexos.length})
               </h2>
             </div>
 
@@ -655,7 +687,7 @@ export default function GestaoChamadoDetalhePage() {
                   className="group flex items-center gap-3 rounded-2xl border border-blue-500/20 bg-blue-500/10 px-4 py-3 text-sm font-bold text-blue-300 transition hover:bg-blue-500/20"
                 >
                   <span className="text-xl transition-transform group-hover:scale-110">📄</span>
-                  <span className="min-w-0 flex-1 truncate">
+                  <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                     {a.nome_arquivo || "Arquivo anexado"}
                   </span>
                   <span className="text-[10px] font-black uppercase tracking-widest text-blue-200/70">

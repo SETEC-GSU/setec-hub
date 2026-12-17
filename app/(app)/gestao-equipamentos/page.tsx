@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react"
 import { createClient } from "@/lib/supabase"
 import {
   AlertCircle,
@@ -76,7 +76,7 @@ type MensagemTela = {
   texto: string
 } | null
 
-type ModalAtivo = "novo" | "editar" | "deletar" | "modelo" | null
+type ModalAtivo = "novo" | "editar" | "deletar" | "modelo" | "foto" | null
 
 type PanoramaAlteracoes = {
   total: number
@@ -227,6 +227,23 @@ async function buscarTodosLogs(escola?: string) {
   return todosLogs
 }
 
+function urlDaFoto(valor: string): string {
+  try {
+    const u = new URL(valor.trim())
+    if (u.protocol !== "https:" || u.username || u.password) return ""
+    if (u.hostname !== "drive.google.com") return u.href
+    const id = u.pathname.match(/^\/file\/d\/([\w-]+)(?:\/|$)/)?.[1] ||
+      (["/open", "/uc", "/thumbnail"].includes(u.pathname) ? u.searchParams.get("id") : null)
+    if (!id || !/^[\w-]+$/.test(id)) return ""
+    const foto = new URL("https://drive.google.com/thumbnail")
+    foto.searchParams.set("id", id)
+    foto.searchParams.set("sz", "w1000")
+    const chave = u.searchParams.get("resourcekey")
+    if (chave) foto.searchParams.set("resourcekey", chave)
+    return foto.href
+  } catch { return "" }
+}
+
 export default function GestaoEquipamentosPage() {
   const [usuarioAtual, setUsuarioAtual] = useState<UsuarioAtual | null>(null)
   const [escolas, setEscolas] = useState<string[]>([])
@@ -261,6 +278,33 @@ export default function GestaoEquipamentosPage() {
   const [novoModeloUso, setNovoModeloUso] = useState("")
   const [novoModeloTipo, setNovoModeloTipo] = useState("")
   const [novoModeloImagem, setNovoModeloImagem] = useState("")
+
+  const [fotoId, setFotoId] = useState("")
+  const [fotoLink, setFotoLink] = useState("")
+  const [previa, setPrevia] = useState("")
+  const [fotoOk, setFotoOk] = useState(false)
+  const [erroFoto, setErroFoto] = useState("")
+  const travaFoto = useRef(false)
+  async function salvarFoto(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    if (travaFoto.current || !fotoId || !fotoOk || !previa || previa !== urlDaFoto(fotoLink)) return
+    travaFoto.current = true
+    setSalvando(true)
+    setErroFoto("")
+    try {
+      const { data, error } = await supabase.from("equipamentos_modelos")
+        .update({ imagem_url: previa }).eq("id", fotoId).select("id, imagem_url").single()
+      if (error || !data) throw new Error(error?.message || "O banco não confirmou a atualização.")
+      setModelos(lista => lista.map(m => String(m.id) === fotoId ? { ...m, imagem_url: data.imagem_url } : m))
+      setEquipamentosRecebidos(lista => lista.map(item => {
+        const m = getModelo(item)
+        return m && String(m.id) === fotoId ? { ...item, equipamentos_modelos: { ...m, imagem_url: data.imagem_url } } : item
+      }))
+      fecharModais()
+      setMensagem({ tipo: "success", texto: "Foto do modelo atualizada." })
+    } catch (err) { setErroFoto(err instanceof Error ? err.message : "Não foi possível salvar a foto.") }
+    finally { travaFoto.current = false; setSalvando(false) }
+  }
 
   const modelosPorId = useMemo(() => {
     return new Map(modelos.map((modelo) => [String(modelo.id), modelo]))
@@ -1022,7 +1066,7 @@ export default function GestaoEquipamentosPage() {
                 ))}
               </select>
 
-              <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-3 2xl:w-[390px]">
+              <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 2xl:w-[390px]">
                 <button
                   type="button"
                   onClick={abrirModalNovoModelo}
@@ -1030,6 +1074,12 @@ export default function GestaoEquipamentosPage() {
                 >
                   <PackagePlus size={16} />
                   <span>Novo modelo</span>
+                </button>
+
+                <button type="button" disabled={!modelos.length} onClick={() => {
+                  setFotoId(""); setFotoLink(""); setPrevia(""); setFotoOk(false); setErroFoto(""); setModalAtivo("foto")
+                }} className="inline-flex items-center justify-center gap-2 rounded-2xl border border-cyan-500/30 bg-slate-900 p-3 text-sm font-bold text-cyan-300 disabled:opacity-50">
+                  <ImageIcon size={16} /> Editar foto
                 </button>
 
                 <button
@@ -1335,6 +1385,33 @@ export default function GestaoEquipamentosPage() {
             </div>
           </Panel>
         </section>
+      )}
+
+      {modalAtivo === "foto" && (
+        <Modal title="Editar foto do modelo" icon={<ImageIcon size={20} />} maxWidth="max-w-lg" onClose={() => { if (!travaFoto.current) fecharModais() }}>
+          <form onSubmit={salvarFoto} className="space-y-5">
+            <p className="text-sm text-slate-300">A foto é compartilhada por todas as escolas que usam este modelo.</p>
+            <Field label="Modelo"><select className="input-field" required disabled={salvando} value={fotoId} onChange={e => {
+              const id = e.target.value
+              setFotoId(id); setFotoLink(modelosPorId.get(id)?.imagem_url || ""); setPrevia(""); setFotoOk(false); setErroFoto("")
+            }}><option value="">Selecione o modelo</option>{modelos.map(m => <option key={m.id} value={m.id}>{getModeloLabel(m)}</option>)}</select></Field>
+            <Field label="URL da imagem"><input type="url" required className="input-field" disabled={!fotoId || salvando} value={fotoLink} placeholder="Cole o link do arquivo do Drive ou da imagem" onChange={e => {
+              setFotoLink(e.target.value); setPrevia(""); setFotoOk(false); setErroFoto("")
+            }} /></Field>
+            <button type="button" disabled={!fotoId || salvando} className="text-sm font-bold text-cyan-300" onClick={() => {
+              const url = urlDaFoto(fotoLink)
+              setErroFoto(url ? "" : "Informe um link HTTPS de uma imagem ou de um arquivo do Google Drive.")
+              setPrevia(url)
+            }}>Ver prévia</button>
+            {previa && <img key={previa} src={previa} alt="Prévia da nova foto" className="mx-auto h-32 max-w-full rounded-xl bg-white object-contain p-2"
+              onLoad={() => setFotoOk(true)} onError={() => { setFotoOk(false); setPrevia(""); setErroFoto("Não foi possível abrir a imagem. Confira o link e o acesso ao arquivo.") }} />}
+            {erroFoto && <p role="alert" className="text-sm text-red-300">{erroFoto}</p>}
+            <div className="flex justify-end gap-4 border-t border-slate-700 pt-4">
+              <button type="button" disabled={salvando} onClick={fecharModais}>Cancelar</button>
+              <button type="submit" disabled={!fotoOk || salvando} className="rounded-xl bg-blue-600 px-4 py-2 font-bold text-white disabled:opacity-40">{salvando ? "Salvando..." : "Salvar foto"}</button>
+            </div>
+          </form>
+        </Modal>
       )}
 
       {modalAtivo === "modelo" && (
